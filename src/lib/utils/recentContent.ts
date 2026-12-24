@@ -1,4 +1,5 @@
 import type { StoryEntry } from '#lib/types/index.ts'
+import { isWordlessAction } from '#lib/utils/storyEntries.ts'
 
 /**
  * The last `count` story entries, flattened into one string.
@@ -34,6 +35,7 @@ export function recentContent(
 
   return entries
     .slice(-count)
+    .filter((e) => !isWordlessAction(e))
     .map((e) => {
       const content = transform ? transform(e.content) : e.content
       // Joined rather than concatenated: the time alone must not open the line on a space.

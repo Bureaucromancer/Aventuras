@@ -38,3 +38,12 @@ export function findPrecedingUserAction(entries: StoryEntry[], entryId: string):
   }
   return null
 }
+
+/**
+ * Whether an entry is a player action with no text: a turn sent with only OOC or LEN lines.
+ * Prompt builders that quote history as `[ACTION]` lines skip these, so a model never sees
+ * an empty action. The directions themselves live in `metadata.directions`.
+ */
+export function isWordlessAction(entry: Pick<StoryEntry, 'type' | 'content'>): boolean {
+  return entry.type === 'user_action' && entry.content.trim().length === 0
+}

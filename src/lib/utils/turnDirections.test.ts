@@ -49,10 +49,17 @@ describe('parseDirections', () => {
   })
 
   it('leaves an unknown LEN value in the action with a problem', () => {
-    const r = parse('Len: Hello there, friend.')
+    const r = parse('LEN: Hello there, friend.')
     expect(r.directions).toEqual([])
-    expect(r.action).toBe('Len: Hello there, friend.')
+    expect(r.action).toBe('LEN: Hello there, friend.')
     expect(r.problems).toHaveLength(1)
+  })
+
+  it('matches LEN only in capitals, so a character named Len can speak', () => {
+    const r = parse('Len: Hello there, friend.\nlen[2]: short\n(Len: aside)')
+    expect(r.directions).toEqual([])
+    expect(r.problems).toEqual([])
+    expect(r.action).toBe('Len: Hello there, friend.\nlen[2]: short\n(Len: aside)')
   })
 
   it('only matches at the start of a line', () => {

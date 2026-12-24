@@ -8,6 +8,7 @@
  */
 
 import type { StoryEntry, StoryBeat, Entry } from '#lib/types/index.ts'
+import { isWordlessAction } from '#lib/utils/storyEntries.ts'
 import type { ServiceId } from '#lib/stores/settings.svelte.ts'
 import { BaseAIService } from '../BaseAIService'
 import { ContextBuilder } from '#lib/services/context/index.ts'
@@ -64,6 +65,7 @@ export class SuggestionsService extends BaseAIService {
     const lorebookConfig = getLorebookConfig()
     const lastEntries = recentEntries.slice(-contextConfig.recentEntriesForSuggestions)
     let recentContent = lastEntries
+      .filter((e) => !isWordlessAction(e))
       .map((e) => {
         const prefix = e.type === 'user_action' ? '[DIRECTION]' : '[NARRATIVE]'
         return `${prefix} ${e.content}`

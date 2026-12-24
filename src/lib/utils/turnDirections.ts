@@ -44,11 +44,18 @@ const LENGTH_VALUES: Record<string, TargetLength> = {
 }
 
 const COUNT = String.raw`(?:\[\s*(\d{1,3}|\*)?\s*\])?`
-const BARE = new RegExp(String.raw`^\s*(OOC|LEN)\s*${COUNT}\s*:(.*)$`, 'i')
-const OPEN = new RegExp(String.raw`^(\s*)\(\s*(OOC|LEN)\s*${COUNT}\s*:`, 'i')
-const ESCAPED = /^(\s*)\\(?=\(?\s*(?:OOC|LEN)\b)/i
+/**
+ * `OOC` in any case, `LEN` in capitals only: `Len: hello` is a character named Len speaking,
+ * not a malformed length tag. Spelled out rather than an `i` flag so LEN stays exact.
+ */
+const TAG = String.raw`([Oo][Oo][Cc]|LEN)`
+const TAG_NC = String.raw`(?:[Oo][Oo][Cc]|LEN)`
+
+const BARE = new RegExp(String.raw`^\s*${TAG}\s*${COUNT}\s*:(.*)$`)
+const OPEN = new RegExp(String.raw`^(\s*)\(\s*${TAG}\s*${COUNT}\s*:`)
+const ESCAPED = new RegExp(String.raw`^(\s*)\\(?=\(?\s*${TAG_NC}\b)`)
 /** A tag with something other than a count in its brackets, which the two patterns above skip. */
-const MALFORMED = /^\s*\(?\s*(?:OOC|LEN)\s*\[[^\]]*\]\s*:/i
+const MALFORMED = new RegExp(String.raw`^\s*\(?\s*${TAG_NC}\s*\[[^\]]*\]\s*:`)
 
 export function lengthValue(text: string): TargetLength | null {
   return LENGTH_VALUES[text.trim().toLowerCase()] ?? null

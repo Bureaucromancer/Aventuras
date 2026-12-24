@@ -113,4 +113,11 @@ describe('recentContent', () => {
       ).toBe('[Player Action]: THREE\n\n[Narrator]: FOUR')
     })
   })
+
+  it('skips actions with no text, which were sent with only OOC lines', () => {
+    const withBlank = [entry('one', 0), entry('two', 1), entry('', 2), entry('three', 3)]
+    expect(recentContent(withBlank, 4, AS_PROSE, { roles: true })).toBe(
+      '[Player Action]: one\n\n[Narrator]: two\n\n[Narrator]: three',
+    )
+  })
 })

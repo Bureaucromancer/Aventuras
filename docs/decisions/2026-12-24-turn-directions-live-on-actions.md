@@ -39,10 +39,11 @@ regenerate, retry, rollback and deletion remove it with the turn.
   `short`, `medium`, `long` or `adaptive` and defaults to one turn whatever that setting says. A
   line starting `(OOC:` runs to the bracket that balances it, across lines, and every tag inside it
   is text. Only line starts count, so nothing inside dialogue is caught; `\OOC:` sends the line as
-  text. A line that looks like a direction but isn't one (`OOC[0]`, an empty body, an unknown
-  length, an unclosed bracket) stays in the action and is shown as a problem before sending. Parsing
-  runs on the raw input, before the action prefix, at submit, on an entry edit and on retry, never
-  on imported text.
+  text. `OOC` matches in any case, `LEN` only in capitals, so `Len: hi` stays a line of dialogue. A
+  line that looks like a direction but isn't one (`OOC[0]`, an empty body, an unknown length, an
+  unclosed bracket) stays in the action and is shown as a problem before sending. Parsing runs on
+  the raw input, before the action prefix, at submit, on an entry edit and on retry, never on
+  imported text.
 - **Storage.** `metadata.directions` on the `user_action` entry, with the lifetime resolved at parse
   time, so changing the default later changes no old direction. The action's `content` holds only
   the action; an input that is all directions saves an empty `content` and is still a turn.
@@ -54,7 +55,8 @@ regenerate, retry, rollback and deletion remove it with the turn.
   newest `LEN` in force replaces `targetResponseLength`. Retrieval searches with the action plus
   this turn's `OOC` text, and the retrieval cache is keyed on that. Classification, suggestions,
   action choices, chapters, lore management, the style review and images never see them: they record
-  what happened, not what was asked for.
+  what happened, not what was asked for. An action sent with only directions has empty text, and
+  every builder that quotes history as action lines skips it (`isWordlessAction`).
 
 ### Consequences
 

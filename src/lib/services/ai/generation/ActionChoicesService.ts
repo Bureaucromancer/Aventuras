@@ -8,6 +8,7 @@
  */
 
 import type { StoryEntry, Entry, Character, Location, Item, StoryBeat } from '#lib/types/index.ts'
+import { isWordlessAction } from '#lib/utils/storyEntries.ts'
 import type { ServiceId } from '#lib/stores/settings.svelte.ts'
 import { BaseAIService } from '../BaseAIService'
 import { ContextBuilder } from '#lib/services/context/index.ts'
@@ -62,6 +63,7 @@ export class ActionChoicesService extends BaseAIService {
     // Format recent context
     const recentContext = context.recentEntries
       .slice(-getContextConfig().recentEntriesForChoices)
+      .filter((e) => !isWordlessAction(e))
       .map((e) => `[${e.type === 'user_action' ? 'ACTION' : 'NARRATIVE'}]: ${e.content}`)
       .join('\n\n')
 
@@ -107,7 +109,9 @@ export class ActionChoicesService extends BaseAIService {
       : ''
 
     // Style guidance based on recent user actions
-    const userActions = context.recentEntries.filter((e) => e.type === 'user_action').slice(-3)
+    const userActions = context.recentEntries
+      .filter((e) => e.type === 'user_action' && !isWordlessAction(e))
+      .slice(-3)
     let styleGuidance = ''
     if (userActions.length > 0) {
       const avgLength =

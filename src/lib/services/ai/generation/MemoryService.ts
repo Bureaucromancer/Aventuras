@@ -5,6 +5,7 @@
  */
 
 import type { Chapter, StoryEntry, SummaryDetail } from '#lib/types/index.ts'
+import { isWordlessAction } from '#lib/utils/storyEntries.ts'
 import type { ServiceId } from '#lib/stores/settings.svelte.ts'
 import { BaseAIService } from '../BaseAIService'
 import { ContextBuilder } from '#lib/services/context/index.ts'
@@ -266,7 +267,7 @@ export class MemoryService extends BaseAIService {
 
       // Use full entries if callback provided, otherwise use summary
       if (getChapterEntries) {
-        const entries = getChapterEntries(chapter)
+        const entries = getChapterEntries(chapter).filter((e) => !isWordlessAction(e))
         if (entries.length > 0) {
           // Time tag only when it changes -- repeating it per line says nothing.
           let previousTag: string | null = null

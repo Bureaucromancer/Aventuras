@@ -4,6 +4,7 @@ import {
   findPrecedingUserAction,
   GENERATION_ERROR_SOURCE,
   isGenerationErrorEntry,
+  isWordlessAction,
   trailingAction,
 } from './storyEntries'
 
@@ -107,5 +108,16 @@ describe('trailingAction', () => {
 
   it('returns nothing for an empty story', () => {
     expect(trailingAction([])).toBeNull()
+  })
+})
+
+describe('isWordlessAction', () => {
+  it('flags an action with only whitespace', () => {
+    expect(isWordlessAction({ type: 'user_action', content: '  \n' })).toBe(true)
+  })
+
+  it('leaves actions with text and empty narration alone', () => {
+    expect(isWordlessAction({ type: 'user_action', content: 'I wait.' })).toBe(false)
+    expect(isWordlessAction({ type: 'narration', content: '' })).toBe(false)
   })
 })

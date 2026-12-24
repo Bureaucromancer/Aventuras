@@ -6,6 +6,7 @@
  */
 
 import type { Chapter, StoryEntry } from '#lib/types/index.ts'
+import { isWordlessAction } from '#lib/utils/storyEntries.ts'
 import type { ServiceId } from '#lib/stores/settings.svelte.ts'
 import { BaseAIService } from '../BaseAIService'
 import { ContextBuilder } from '#lib/services/context/index.ts'
@@ -116,6 +117,7 @@ export class TimelineFillService extends BaseAIService {
     // Build chapter history from visible entries
     const chapterHistory = visibleEntries
       .slice(-10)
+      .filter((e) => !isWordlessAction(e))
       .map((e) => `[${e.type === 'user_action' ? 'ACTION' : 'NARRATIVE'}]: ${e.content}`)
       .join('\n\n')
 
@@ -184,7 +186,7 @@ export class TimelineFillService extends BaseAIService {
         const header =
           `## Chapter ${c.number}${c.title ? `: ${c.title}` : ''}` + (span ? ` (${span})` : '')
 
-        const storyEntries = getChapterEntries?.(c) ?? []
+        const storyEntries = (getChapterEntries?.(c) ?? []).filter((e) => !isWordlessAction(e))
         // The time tag is emitted only when it changes from the previous entry: repeating it
         // on every line costs tokens to say nothing.
         let previousTag: string | null = null
