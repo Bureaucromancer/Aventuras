@@ -192,6 +192,7 @@ export class GenerationPipeline {
         story: ctx.story,
         retrievalResult: retrieval,
         styleReview: cfg.styleReview,
+        directions: ctx.directions,
         abortSignal: ctx.abortSignal,
       })
       if (!r.narrative || ctx.abortSignal?.aborted) return { ...r, aborted: true }

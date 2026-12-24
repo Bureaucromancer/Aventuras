@@ -18,6 +18,7 @@ import type { ClassificationResult } from '#lib/services/ai/sdk/schemas/classifi
 import type { TimelineFillResult } from '#lib/services/ai/retrieval/index.ts'
 import type { EntryRetrievalResult } from '#lib/services/ai/retrieval/EntryRetrievalService.ts'
 import type { WorldStateInjectionResult } from '#lib/services/ai/generation/WorldStateInjector.ts'
+import type { ActiveDirections } from '#lib/utils/turnDirections.ts'
 
 // Generation Phases
 export type GenerationPhase =
@@ -47,7 +48,15 @@ export interface GenerationContext {
   visibleEntries: StoryEntry[]
   allEntries: StoryEntry[]
   worldState: WorldState
-  userAction: { entryId: string; content: string; rawInput: string }
+  userAction: {
+    entryId: string
+    content: string
+    rawInput: string
+    /** What retrieval searches with: the action plus this turn's directions. Defaults to `content`. */
+    retrievalQuery?: string
+  }
+  /** The turn's directions; see utils/turnDirections. */
+  directions?: ActiveDirections
   narrationEntryId?: string
   abortSignal?: AbortSignal
 }

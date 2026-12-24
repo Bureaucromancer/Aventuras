@@ -1186,6 +1186,7 @@ export function getDefaultUISettings(): UISettings {
     debugMode: false,
     disableSuggestions: false,
     disableActionPrefixes: false,
+    oocUntilEnded: false,
     showReasoning: true,
     sidebarWidth: 288,
     navPanelWidth: 256,
@@ -1556,6 +1557,8 @@ class SettingsStore {
       const disableActionPrefixes = await database.getSetting('disable_action_prefixes')
       if (disableActionPrefixes !== null)
         this.uiSettings.disableActionPrefixes = disableActionPrefixes === 'true'
+      const oocUntilEnded = await database.getSetting('ooc_until_ended')
+      if (oocUntilEnded !== null) this.uiSettings.oocUntilEnded = oocUntilEnded === 'true'
 
       const showReasoning = await database.getSetting('show_reasoning')
       if (showReasoning !== null) this.uiSettings.showReasoning = showReasoning === 'true'
@@ -2666,6 +2669,11 @@ class SettingsStore {
     await database.setSetting('disable_action_prefixes', enabled.toString())
   }
 
+  async setOocUntilEnded(enabled: boolean) {
+    this.uiSettings.oocUntilEnded = enabled
+    await database.setSetting('ooc_until_ended', enabled.toString())
+  }
+
   async setShowReasoning(show: boolean) {
     this.uiSettings.showReasoning = show
     await database.setSetting('show_reasoning', show.toString())
@@ -3214,6 +3222,7 @@ class SettingsStore {
       'disable_action_prefixes',
       this.uiSettings.disableActionPrefixes.toString(),
     )
+    await database.setSetting('ooc_until_ended', this.uiSettings.oocUntilEnded.toString())
     await database.setSetting('auto_scroll', this.uiSettings.autoScroll.toString())
     await database.setSetting('show_scroll_to_top', this.uiSettings.showScrollToTop.toString())
     await database.setSetting(

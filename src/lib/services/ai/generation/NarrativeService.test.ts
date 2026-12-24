@@ -17,7 +17,15 @@ vi.mock('#lib/stores/settings.svelte.ts', () => ({
   },
 }))
 
-import { buildChapterSummariesBlock, joinReinforcement, narrativeChunks } from './NarrativeService'
+import {
+  buildChapterSummariesBlock,
+  directionLines,
+  joinReinforcement,
+  narrativeChunks,
+} from './NarrativeService'
+import { templateEngine } from '#lib/services/templates/engine.ts'
+import { turnTemplates } from '#lib/services/prompts/templates/narrative.ts'
+import type { ActiveDirection } from '#lib/utils/turnDirections.ts'
 import { APICallError } from 'ai'
 import { STREAM_FAILURE } from '../core/types'
 
@@ -181,5 +189,55 @@ describe('narrativeChunks', () => {
     await expect(collect([{ type: 'error', error }])).rejects.toThrow(
       '502 · Upstream provider stopped responding',
     )
+  })
+})
+
+describe('turn directions in the turn message', () => {
+  const direction = (over: Partial<ActiveDirection>): ActiveDirection => ({
+    id: 'd',
+    kind: 'ooc',
+    text: 'The guard takes the bribe',
+    turns: 1,
+    sourceEntry: 1,
+    turnsLeft: 1,
+    ...over,
+  })
+
+  it('lists OOC directions only, indenting continued lines', () => {
+    expect(
+      directionLines(
+        [
+          direction({ text: 'Rules:\n- nobody dies' }),
+          direction({ kind: 'length', text: 'short' }),
+        ],
+        false,
+      ),
+    ).toBe('- Rules:\n  - nobody dies')
+  })
+
+  it('says how long a standing direction has left', () => {
+    expect(
+      directionLines(
+        [
+          direction({ text: 'a', turnsLeft: 1 }),
+          direction({ text: 'b', turnsLeft: 3 }),
+          direction({ text: 'c', turns: null, turnsLeft: null }),
+        ],
+        true,
+      ),
+    ).toBe('- a (last turn)\n- b (2 more turns after this)\n- c')
+  })
+
+  it('renders only the parts that have directions', () => {
+    const template = turnTemplates[0].content
+    const rendered = templateEngine.render(template, {
+      standingDirections: '',
+      newDirections: '- make it rain',
+      protagonistName: 'Aria',
+    })
+    expect(rendered).toContain('New this turn')
+    expect(rendered).toContain('- make it rain')
+    expect(rendered).not.toContain('Still in force')
+    expect(rendered).toContain('what Aria does')
   })
 })

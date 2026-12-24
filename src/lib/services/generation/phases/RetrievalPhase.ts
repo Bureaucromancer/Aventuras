@@ -87,6 +87,7 @@ export class RetrievalPhase {
 
     const { context, dependencies, memoryRetrievalEnabled, activationTracker } = input
     const { worldState, visibleEntries, userAction, abortSignal, story } = context
+    const query = userAction.retrievalQuery ?? userAction.content
     const { chapters, lorebookEntries, memoryConfig } = worldState
     const activity = dependencies.activity ?? NO_ACTIVITY
     const retrievalStepId = activity.startStep('Retrieval', { parentId: input.activityParentId })
@@ -131,7 +132,7 @@ export class RetrievalPhase {
 
     stageA.push(
       dependencies
-        .buildWorldStateContext(worldState, userAction.content, visibleEntries, {
+        .buildWorldStateContext(worldState, query, visibleEntries, {
           storyId: story.id,
           signal: abortSignal,
           activationTracker,
@@ -172,7 +173,7 @@ export class RetrievalPhase {
           .then((scene) =>
             dependencies.getRelevantLorebookEntries(
               lorebookEntries,
-              userAction.content,
+              query,
               // Not pre-sliced: the service applies its own configured Recent Entries
               // Window. A fixed slice here silently capped that setting -- the slider goes
               // to 15, and anything above 10 did nothing.
@@ -320,11 +321,12 @@ export class RetrievalPhase {
   }> {
     const { context, dependencies } = input
     const { worldState, visibleEntries, userAction, abortSignal, story } = context
+    const query = userAction.retrievalQuery ?? userAction.content
     const { chapters, lorebookEntries } = worldState
 
     if (useAgenticRetrieval) {
       const result = await dependencies.runAgenticRetrieval({
-        userInput: userAction.content,
+        userInput: query,
         recentEntries: visibleEntries,
         chapters,
         entries: lorebookEntries,

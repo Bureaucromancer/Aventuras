@@ -25,6 +25,9 @@ the `AGENTS.md` their `scope` generates or an `ADR(slug)` comment. New decisions
 - Store each style review on the narration it ran after and read it from the current path, so
   reviews roll back and branch with entries and a failure never replaces guidance.
   [style-reviews-live-on-entries](decisions/2026-12-04-style-reviews-live-on-entries.md)
+- Keep OOC: and LEN: lines out of the action text: store them on the action entry, work out which
+  apply from the current path, and give them to the narrator and retrieval only.
+  [turn-directions-live-on-actions](decisions/2026-12-24-turn-directions-live-on-actions.md)
 
 ## build-release: Builds, CI caching, signing, updates, and releases
 

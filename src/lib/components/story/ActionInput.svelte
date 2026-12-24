@@ -73,6 +73,12 @@
   import { sameBranchScope, type BranchScope } from '#lib/utils/branchScope.ts'
   import type { GenerationLease } from '#lib/utils/generationLease.ts'
   import { storyImageMode } from '#lib/utils/image.ts'
+  import {
+    activeDirections,
+    directionLabel,
+    parseDirections,
+    retrievalQueryFor,
+  } from '#lib/utils/turnDirections.ts'
 
   function log(...args: any[]) {
     console.log('[ActionInput]', ...args)
@@ -93,7 +99,7 @@
     originalInput: string | undefined
     timing?: InputTranslationTiming
   }> {
-    if (!TranslationService.shouldTranslateInput(translationSettings)) {
+    if (!content || !TranslationService.shouldTranslateInput(translationSettings)) {
       return { promptContent: content, originalInput: undefined }
     }
 
@@ -153,6 +159,17 @@
   // ============================================================================
 
   const isCreativeMode = $derived(story.storyMode === 'creative-writing')
+
+  function directionOptions() {
+    return { defaultOocTurns: settings.uiSettings.oocUntilEnded ? null : 1 }
+  }
+
+  /** The directions the input holds right now, previewed under it before sending. */
+  const typedDirections = $derived(
+    inputValue.includes(':')
+      ? parseDirections(inputValue, { ...directionOptions(), makeId: () => '' })
+      : null,
+  )
 
   const sendKeyHint = hintFor(sendKeyPlatform())
 
@@ -691,6 +708,8 @@
       const activationTracker = ui.getActivationTracker(storyPosition) as SimpleActivationTracker
       const protagonist = story.characters.find((c) => c.relationship === 'self')
 
+      const actionEntry = story.entries.find((e) => e.id === userActionEntryId)
+      const retrievalQuery = actionEntry ? retrievalQueryFor(actionEntry) : userActionContent
       const ctx: GenerationContext = {
         story: currentStoryRef,
         visibleEntries: story.visibleEntries,
@@ -700,7 +719,9 @@
           entryId: userActionEntryId,
           content: userActionContent,
           rawInput: userActionContent,
+          retrievalQuery,
         },
+        directions: activeDirections(story.entries, userActionEntryId),
         narrationEntryId,
         abortSignal: activeAbortController.signal,
       }
@@ -836,7 +857,7 @@
             storyId: currentStoryRef.id,
             branchId: leasedBranchId,
             position: storyPosition,
-            actionContent: userActionContent,
+            actionContent: retrievalQuery,
           })
         }
 
@@ -1292,6 +1313,8 @@
 
   async function handleSubmit() {
     if (!inputValue.trim() || ui.isGenerating || ui.regeneratePending || !story.currentStory) return
+    const parsed = parseDirections(inputValue.trim(), directionOptions())
+    if (!parsed.action && parsed.directions.length === 0) return
     if (awaitingAnswer) {
       ui.showToast(SEND_WAITS, 'info')
       return
@@ -1303,12 +1326,14 @@
       ui.resetScrollBreak()
       ui.clearSuggestions(currentStory.id)
 
-      const rawInput = inputValue.trim()
+      // The typed text, directions included, so a retry can read them back.
+      const typed = inputValue.trim()
+      const rawInput = parsed.action
       const wasRawActionChoice = isRawActionChoice
       const forceFreeMode = settings.uiSettings.disableActionPrefixes
 
       let content: string
-      if (isCreativeMode || wasRawActionChoice || forceFreeMode) content = rawInput
+      if (!rawInput || isCreativeMode || wasRawActionChoice || forceFreeMode) content = rawInput
       else content = actionPrefixes[actionType] + rawInput + actionSuffixes[actionType]
 
       isRawActionChoice = false
@@ -1328,7 +1353,7 @@
         story.storyBeats,
         embeddedImageIds,
         content,
-        rawInput,
+        typed,
         actionType,
         wasRawActionChoice,
         currentStory.timeTracker,
@@ -1341,7 +1366,12 @@
         timing: inputTranslation,
       } = await translateUserInput(content, settings.translationSettings)
 
-      const userActionEntry = await story.addEntry('user_action', promptContent, lease)
+      const userActionEntry = await story.addEntry(
+        'user_action',
+        promptContent,
+        lease,
+        parsed.directions.length ? { directions: parsed.directions } : undefined,
+      )
 
       if (originalInput) {
         await database.updateStoryEntry(userActionEntry.id, { originalInput })
@@ -1458,7 +1488,7 @@
       await generateResponse(lease, userActionEntry.id, userActionEntry.content, {
         countStyleReview: false,
         styleReviewSource: 'regenerate',
-        cachedRetrievalResult: cachedRetrievalFor(userActionEntry.content),
+        cachedRetrievalResult: cachedRetrievalFor(retrievalQueryFor(userActionEntry)),
       })
     })
   }
@@ -1476,7 +1506,7 @@
       await story.ensureStartCheckpoint(lease)
       await generateResponse(lease, userActionEntry.id, userActionEntry.content, {
         styleReviewSource: 'generate-from-action',
-        cachedRetrievalResult: cachedRetrievalFor(userActionEntry.content),
+        cachedRetrievalResult: cachedRetrievalFor(retrievalQueryFor(userActionEntry)),
       })
     })
   }
@@ -1534,7 +1564,13 @@
         originalInput,
         timing: inputTranslation,
       } = await translateUserInput(backup.userActionContent, settings.translationSettings)
-      const userActionEntry = await story.addEntry('user_action', promptContent, lease)
+      const { directions } = parseDirections(backup.rawInput, directionOptions())
+      const userActionEntry = await story.addEntry(
+        'user_action',
+        promptContent,
+        lease,
+        directions.length ? { directions } : undefined,
+      )
 
       if (originalInput) {
         await database.updateStoryEntry(userActionEntry.id, { originalInput })
@@ -1550,7 +1586,7 @@
       await generateResponse(lease, userActionEntry.id, promptContent, {
         countStyleReview: false,
         styleReviewSource: 'retry-last-message',
-        cachedRetrievalResult: cachedRetrievalFor(promptContent),
+        cachedRetrievalResult: cachedRetrievalFor(retrievalQueryFor(userActionEntry)),
         inputTranslation,
       })
     })
@@ -1583,6 +1619,29 @@
 
 <div class="ml-1 space-y-3">
   <GrammarCheck text={inputValue} onApplySuggestion={(newText) => (inputValue = newText)} />
+
+  {#if typedDirections && (typedDirections.directions.length || typedDirections.problems.length)}
+    <div class="mb-1 flex flex-wrap gap-1 px-1 text-xs" aria-live="polite">
+      {#each typedDirections.directions as direction, i (i)}<span
+          class="max-w-full truncate rounded-full px-2 py-0.5 {direction.kind === 'length'
+            ? 'bg-blue-500/15 text-blue-300'
+            : 'bg-amber-500/15 text-amber-300'}"
+          title={direction.text}
+        >
+          {directionLabel(direction)}{direction.kind === 'ooc' ? `: ${direction.text}` : ''}
+        </span>{/each}
+      {#each typedDirections.problems as problem, i (i)}<span
+          class="rounded-full bg-red-500/15 px-2 py-0.5 text-red-300"
+        >
+          Line {problem.line}: {problem.message}
+        </span>{/each}
+      {#if !typedDirections.action && typedDirections.directions.length}<span
+          class="text-surface-400 px-1 py-0.5"
+        >
+          No action: sends the directions only
+        </span>{/if}
+    </div>
+  {/if}
 
   {#if isCreativeMode}
     <div

@@ -35,6 +35,8 @@ import type {
   StyleGuidance,
 } from '#lib/types/index.ts'
 import type { TimelineFillResult } from '../retrieval/TimelineFillService'
+import type { ActiveDirection, ActiveDirections } from '#lib/utils/turnDirections.ts'
+import { TURN_DIRECTION_TEMPLATE_ID } from '#lib/services/prompts/templates/index.ts'
 
 const log = createLogger('Narrative')
 
@@ -269,6 +271,23 @@ export interface NarrativeOptions {
   timelineFillResult?: TimelineFillResult | null
   /** The step this request serves; its attempts and waits are reported beneath it. */
   activityParentId?: string
+  /** The turn's directions; see utils/turnDirections. */
+  directions?: ActiveDirections
+}
+
+export function directionLines(directions: readonly ActiveDirection[], standing: boolean): string {
+  return directions
+    .filter((d) => d.kind === 'ooc')
+    .map((d) => {
+      const note =
+        !standing || d.turnsLeft === null
+          ? ''
+          : d.turnsLeft === 1
+            ? ' (last turn)'
+            : ` (${d.turnsLeft - 1} more turns after this)`
+      return `- ${d.text.replaceAll('\n', '\n  ')}${note}`
+    })
+    .join('\n')
 }
 
 /**
@@ -354,6 +373,7 @@ export class NarrativeService {
       signal,
       timelineFillResult,
       activityParentId,
+      directions,
     } = options
 
     log('stream', {
@@ -365,19 +385,20 @@ export class NarrativeService {
     })
 
     // Build system prompt via ContextBuilder pipeline
-    const { systemPrompt, reinforcement } = await this.buildPrompts(
+    const { systemPrompt, reinforcement, directionsBlock } = await this.buildPrompts(
       story,
       worldState,
       tieredContextBlock,
       styleReview,
       retrievedChapterContext,
       timelineFillResult,
+      directions,
     )
 
     // Build the user prompt from entries
     const mode = story?.mode ?? 'adventure'
     const inlineImageMode = storyImageMode(story?.settings) === 'inline'
-    const userPrompt = this.buildUserPrompt(entries, mode, inlineImageMode)
+    const userPrompt = this.buildUserPrompt(entries, mode, inlineImageMode, directionsBlock)
 
     try {
       // Stream using the main narrative profile
@@ -412,22 +433,24 @@ export class NarrativeService {
     story?: Story | null,
     options: Omit<NarrativeOptions, 'timelineFillResult'> = {},
   ): Promise<string> {
-    const { tieredContextBlock, styleReview, retrievedChapterContext, signal } = options
+    const { tieredContextBlock, styleReview, retrievedChapterContext, signal, directions } = options
 
     log('generate', { entriesCount: entries.length })
 
     // Build system prompt via ContextBuilder pipeline
-    const { systemPrompt, reinforcement } = await this.buildPrompts(
+    const { systemPrompt, reinforcement, directionsBlock } = await this.buildPrompts(
       story,
       worldState,
       tieredContextBlock,
       styleReview,
       retrievedChapterContext,
+      undefined,
+      directions,
     )
 
     const mode = story?.mode ?? 'adventure'
     const inlineImageMode = storyImageMode(story?.settings) === 'inline'
-    const userPrompt = this.buildUserPrompt(entries, mode, inlineImageMode)
+    const userPrompt = this.buildUserPrompt(entries, mode, inlineImageMode, directionsBlock)
 
     return generateNarrative({
       system: systemPrompt,
@@ -450,7 +473,8 @@ export class NarrativeService {
     styleReview?: StyleGuidance | null,
     retrievedChapterContext?: string | null,
     timelineFillResult?: TimelineFillResult | null,
-  ): Promise<{ systemPrompt: string; reinforcement: string }> {
+    directions?: ActiveDirections,
+  ): Promise<{ systemPrompt: string; reinforcement: string; directionsBlock: string }> {
     const mode = story?.mode ?? 'adventure'
 
     // Create ContextBuilder -- forStory auto-populates mode, pov, tense, genre,
@@ -493,6 +517,8 @@ export class NarrativeService {
     if (!ctx.getContext().narratorReinforcement) {
       ctx.add({ narratorReinforcement: story?.settings?.narratorReinforcement || 'full' })
     }
+    // A LEN: line outranks the story's length for the turns it covers.
+    if (directions?.length) ctx.add({ targetResponseLength: directions.length })
 
     // Add runtime variables for template rendering
     // These are pre-formatted blocks that templates inject via {{ variable }}
@@ -561,7 +587,15 @@ export class NarrativeService {
       reinforcementLength: user.length,
     })
 
-    return { systemPrompt, reinforcement: user }
+    const standingDirections = directionLines(directions?.standing ?? [], true)
+    const newDirections = directionLines(directions?.fresh ?? [], false)
+    let directionsBlock = ''
+    if (standingDirections || newDirections) {
+      ctx.add({ standingDirections, newDirections })
+      directionsBlock = (await ctx.renderTemplate(TURN_DIRECTION_TEMPLATE_ID)).trim()
+    }
+
+    return { systemPrompt, reinforcement: user, directionsBlock }
   }
 
   /**
@@ -573,6 +607,7 @@ export class NarrativeService {
     entries: StoryEntry[],
     mode: 'adventure' | 'creative-writing',
     inlineImageMode: boolean = false,
+    directionsBlock: string = '',
   ): string {
     // Use all entries passed - these are already the visible (non-summarized) entries
     // Truncation/context management happens upstream via the memory system
@@ -585,7 +620,8 @@ export class NarrativeService {
 
       if (entry.type === 'user_action') {
         const prefix = mode === 'creative-writing' ? '[DIRECTION]' : '[ACTION]'
-        historyParts.push(`${prefix} ${content}`)
+        // A turn that only carried directions has no action to show.
+        historyParts.push(content.trim() ? `${prefix} ${content}` : '')
       } else if (entry.type === 'narration') {
         historyParts.push(`[NARRATIVE]\n${content}`)
       }
@@ -605,13 +641,22 @@ export class NarrativeService {
     if (historyParts.length > 1) {
       // Include history minus the last action (which becomes current)
       prompt += '## Recent Story:\n'
-      prompt += historyParts.slice(0, -1).join('\n\n')
+      prompt += historyParts
+        .slice(0, -1)
+        .filter((part) => part)
+        .join('\n\n')
       prompt += '\n\n'
     }
 
     prompt += '## Current Action:\n'
-    prompt += currentAction
+    prompt += currentAction.trim()
+      ? currentAction
+      : '(No action this turn: only the directions below.)'
     prompt += '\n\n'
+    if (directionsBlock) {
+      prompt += directionsBlock
+      prompt += '\n\n'
+    }
     prompt += 'Continue the narrative:'
 
     return prompt

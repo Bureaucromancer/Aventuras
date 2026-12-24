@@ -1221,14 +1221,15 @@ class UIStore {
    * Update the user action content in the retry backup.
    * Used when editing the last user message to retry with new content.
    */
-  updateRetryBackupContent(newContent: string) {
+  /** `rawInput` is the typed text, directions included, when it differs from the content. */
+  updateRetryBackupContent(newContent: string, rawInput = newContent) {
     const backup = this.retryBackup
     const scope = this.currentRetryScope
     if (backup && scope) {
       const updatedBackup: RetryBackup = {
         ...backup,
         userActionContent: newContent,
-        rawInput: newContent,
+        rawInput,
       }
       this.retryBackups.set(branchScopeKey(scope.storyId, scope.branchId), updatedBackup)
 
@@ -1241,7 +1242,7 @@ class UIStore {
             branchId: backup.branchId,
             entryCountBeforeAction: backup.entryCountBeforeAction,
             userActionContent: newContent,
-            rawInput: newContent,
+            rawInput,
             actionType: backup.actionType,
             wasRawActionChoice: backup.wasRawActionChoice,
             characterIds: backup.characterIds,

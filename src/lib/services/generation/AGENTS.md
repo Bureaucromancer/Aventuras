@@ -12,5 +12,8 @@ it covers.
 - Pass the style review to narrator templates as data for the pack to word, and skip the review,
   without a request, for a story whose narrator prompts reference neither review variable.
   [packs-word-the-style-review](../../../../docs/decisions/2026-12-22-packs-word-the-style-review.md)
+- Keep OOC: and LEN: lines out of the action text: store them on the action entry, work out which
+  apply from the current path, and give them to the narrator and retrieval only.
+  [turn-directions-live-on-actions](../../../../docs/decisions/2026-12-24-turn-directions-live-on-actions.md)
 
 <!-- END GENERATED: decisions -->

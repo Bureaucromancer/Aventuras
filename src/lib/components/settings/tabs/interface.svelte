@@ -509,6 +509,20 @@
     />
   </div>
 
+  <!-- OOC lifetime -->
+  <div class="flex items-center justify-between">
+    <div>
+      <Label>OOC Lines Last Until Ended</Label>
+      <p class="text-muted-foreground text-xs">
+        Off: an OOC: line applies to one turn. OOC[3]: and OOC[*]: set it per line.
+      </p>
+    </div>
+    <Switch
+      checked={settings.uiSettings.oocUntilEnded}
+      onCheckedChange={(v) => settings.setOocUntilEnded(v)}
+    />
+  </div>
+
   <!-- Show Reasoning Toggle -->
   <div class="flex items-center justify-between">
     <div>

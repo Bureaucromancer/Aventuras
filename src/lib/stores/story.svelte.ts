@@ -1,4 +1,5 @@
 import type {
+  EntryMetadata,
   Story,
   StoryEntry,
   Character,
@@ -1136,7 +1137,11 @@ class StoryStore {
   }
 
   // Update a story entry
-  async updateEntry(entryId: string, content: string): Promise<void> {
+  async updateEntry(
+    entryId: string,
+    content: string,
+    metadataPatch?: Partial<EntryMetadata>,
+  ): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
 
     this.assertNotBusy('edit an entry')
@@ -1157,7 +1162,7 @@ class StoryStore {
 
     // Recalculate token count when content changes
     const tokenCount = countTokens(content)
-    const updatedMetadata = { ...existingEntry.metadata, tokenCount }
+    const updatedMetadata = { ...existingEntry.metadata, ...metadataPatch, tokenCount }
 
     await database.updateStoryEntry(entryId, { content, metadata: updatedMetadata })
     this.entries = this.entries.map((e) =>

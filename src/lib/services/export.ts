@@ -7,6 +7,7 @@ import { openFilters } from '#lib/utils/dialogFilters.ts'
 import { importFromJson, importFromFile, EXPORT_FORMAT_VERSION } from './import'
 import type { AventuraExport, ImportResult, RunImportOptions } from './import'
 import type { PackBindingExport } from './import'
+import { serializeDirections } from '#lib/utils/turnDirections.ts'
 
 // Re-exported for the modules that imported these from here before the import logic moved.
 export type { AventuraExport } from './import'
@@ -123,7 +124,10 @@ class ExportService {
       if (entry.type === 'user_action') {
         // For user actions, show original input if translation was used, otherwise show content
         const displayContent = entry.originalInput ?? entry.content
-        markdown += `> **You:** ${displayContent}\n\n`
+        const directions = serializeDirections(entry.metadata?.directions ?? [])
+        if (displayContent) markdown += `> **You:** ${displayContent}\n`
+        if (directions) markdown += `> ${directions.replaceAll('\n', '\n> ')}\n`
+        markdown += '\n'
       } else if (entry.type === 'narration') {
         // For narration, use translated content if available
         const displayContent = entry.translatedContent ?? entry.content

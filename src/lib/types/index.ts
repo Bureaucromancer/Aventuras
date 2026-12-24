@@ -236,6 +236,20 @@ export interface EntryMetadata {
    * the switch and the expiry settings can change after the turn.
    */
   styleReviewUsed?: StyleReviewUsed
+  /** Directions typed with this action (user_action only); see utils/turnDirections. */
+  directions?: TurnDirection[]
+}
+
+/**
+ * An out-of-character line typed with an action. `ooc` steers the narrator with `text`;
+ * `length` overrides the reply length, with the `TargetLength` in `text`.
+ */
+export interface TurnDirection {
+  id: string
+  kind: 'ooc' | 'length'
+  text: string
+  /** Turns it applies to, the one it was typed on included; `null` until ended. */
+  turns: number | null
 }
 
 export interface Character {
@@ -831,6 +845,8 @@ export interface UISettings {
   debugMode: boolean
   disableSuggestions: boolean
   disableActionPrefixes: boolean
+  /** `OOC:` lines last until ended instead of one turn. */
+  oocUntilEnded: boolean
   showReasoning: boolean
   sidebarWidth: number
   navPanelWidth: number

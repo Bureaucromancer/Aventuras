@@ -259,6 +259,21 @@ export const RUNTIME_VARIABLES: VariableDefinition[] = [
     required: false,
   },
   {
+    name: 'standingDirections',
+    type: 'text',
+    category: 'runtime',
+    description:
+      'OOC: lines from earlier turns still in force, one "- " line each; empty without any',
+    required: false,
+  },
+  {
+    name: 'newDirections',
+    type: 'text',
+    category: 'runtime',
+    description: 'OOC: lines typed with this turn\'s action, one "- " line each; empty without any',
+    required: false,
+  },
+  {
     name: 'retrievedChapterContext',
     type: 'text',
     category: 'runtime',

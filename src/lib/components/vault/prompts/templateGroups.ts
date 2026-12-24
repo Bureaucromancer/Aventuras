@@ -32,6 +32,7 @@ const TEMPLATE_GROUP_MAP: Record<string, GroupName> = {
   // Story Generation
   adventure: 'Story Generation',
   'creative-writing': 'Story Generation',
+  'turn-direction': 'Story Generation',
 
   // Analysis
   classifier: 'Analysis',

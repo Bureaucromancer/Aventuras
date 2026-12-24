@@ -1,5 +1,5 @@
 import type { PromptTemplate } from '../types'
-import { storyTemplates } from './narrative'
+import { storyTemplates, turnTemplates } from './narrative'
 import { analysisTemplates } from './analysis'
 import { memoryTemplates } from './memory'
 import { suggestionsTemplates } from './suggestions'
@@ -10,6 +10,7 @@ import { imageTemplates } from './image'
 
 export const PROMPT_TEMPLATES: PromptTemplate[] = [
   ...storyTemplates,
+  ...turnTemplates,
   ...analysisTemplates,
   ...memoryTemplates,
   ...suggestionsTemplates,
@@ -21,3 +22,4 @@ export const PROMPT_TEMPLATES: PromptTemplate[] = [
 
 export { narratorSettingReasons, type NarratorSettingReasons } from './narratorSettingReasons'
 export { templateReferencesVariable } from './templateReferences'
+export { TURN_DIRECTION_TEMPLATE_ID } from './narrative'

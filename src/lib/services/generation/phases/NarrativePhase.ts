@@ -19,6 +19,7 @@ import type {
   RetrievalResult,
 } from '../types'
 import type { Story, StoryEntry, StyleGuidance } from '#lib/types/index.ts'
+import type { ActiveDirections } from '#lib/utils/turnDirections.ts'
 import { STREAM_FAILURE, type StreamChunk } from '#lib/services/ai/core/types.ts'
 import { NoOutputGeneratedError } from 'ai'
 import {
@@ -54,6 +55,7 @@ export interface NarrativeDependencies {
     timelineFillResult: RetrievalResult['timelineFillResult'],
     worldStateBlock: string | null | undefined,
     activityParentId?: string,
+    directions?: ActiveDirections,
   ) => AsyncIterable<StreamChunk>
 }
 
@@ -64,6 +66,8 @@ export interface NarrativeInput {
   story: Story | null | undefined
   retrievalResult: RetrievalResult
   styleReview: StyleGuidance | null | undefined
+  /** The turn's directions; see utils/turnDirections. */
+  directions?: ActiveDirections
   abortSignal?: AbortSignal
   /** Step this phase nests under. */
   activityParentId?: string | null
@@ -144,6 +148,7 @@ export class NarrativePhase {
           retrievalResult.timelineFillResult,
           retrievalResult.worldStateBlock,
           parentId,
+          input.directions,
         )) {
           if (abortSignal?.aborted) {
             for (const id of [waitId, streamId, passId, narrativeStepId])

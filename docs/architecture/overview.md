@@ -488,6 +488,9 @@ chapter threshold check, lore management and the style review — on its own dep
 The style review runs on the newest narration and is chosen from the current path; see
 [style-reviews-live-on-entries](../decisions/2026-12-04-style-reviews-live-on-entries.md).
 
+`OOC:` and `LEN:` lines typed with an action are stored on it and read from the current path; see
+[turn-directions-live-on-actions](../decisions/2026-12-24-turn-directions-live-on-actions.md).
+
 ### The generation lease
 
 A generation is bound to the branch it started on, by a lease the initiating handler takes before

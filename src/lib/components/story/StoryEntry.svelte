@@ -96,6 +96,7 @@
   import { escapeHtml } from '#lib/utils/inlineImageParser.ts'
   import { extractSentenceAt, expandRangeBidirectional } from '#lib/utils/text.ts'
   import { storyImageMode } from '#lib/utils/image.ts'
+  import { directionLabel, parseDirections, withDirections } from '#lib/utils/turnDirections.ts'
 
   let { entry }: { entry: StoryEntry } = $props()
 
@@ -1227,23 +1228,43 @@
 
   const Icon = $derived(icons[entry.type])
 
+  // An action's directions are edited as the OOC:/LEN: lines they were typed as.
+  const editableText = $derived(
+    entry.type === 'user_action'
+      ? withDirections(entry.content, entry.metadata?.directions)
+      : entry.content,
+  )
+
   function startEdit() {
-    editContent = entry.content
+    editContent = editableText
     isEditing = true
   }
 
   async function saveEdit() {
-    const newContent = editContent.trim()
-    if (!newContent || newContent === entry.content) {
+    const typed = editContent.trim()
+    const parsed =
+      entry.type === 'user_action'
+        ? parseDirections(typed, {
+            defaultOocTurns: settings.uiSettings.oocUntilEnded ? null : 1,
+          })
+        : null
+    const newContent = parsed ? parsed.action : typed
+    if ((!newContent && !parsed?.directions.length) || typed === editableText) {
       isEditing = false
       return
     }
 
     try {
-      await story.updateEntry(entry.id, newContent)
+      await story.updateEntry(
+        entry.id,
+        newContent,
+        parsed
+          ? { directions: parsed.directions.length ? parsed.directions : undefined }
+          : undefined,
+      )
       // Keep retry backup in sync so a subsequent Retry uses the updated text
       if (canSaveAndRegenerate) {
-        ui.updateRetryBackupContent(newContent)
+        ui.updateRetryBackupContent(newContent, typed)
       }
       isEditing = false
     } catch (error) {
@@ -2035,6 +2056,18 @@
                Rendered with the story renderer so the player's own dialogue is
                highlighted too, which is what makes a scene scannable at a glance. -->
           {@html parseStoryMarkdown(entry.originalInput ?? entry.content)}
+          {#if entry.metadata?.directions?.length}
+            <div class="not-prose mt-1 flex flex-wrap gap-1 text-xs not-italic">
+              {#each entry.metadata.directions as direction (direction.id)}<span
+                  class="max-w-full rounded-full px-2 py-0.5 whitespace-pre-wrap {direction.kind ===
+                  'length'
+                    ? 'bg-blue-500/15 text-blue-300'
+                    : 'bg-amber-500/15 text-amber-300'}"
+                >
+                  {directionLabel(direction)}{direction.kind === 'ooc' ? `: ${direction.text}` : ''}
+                </span>{/each}
+            </div>
+          {/if}
         {:else}
           {@html parseMarkdown(entry.content)}
         {/if}

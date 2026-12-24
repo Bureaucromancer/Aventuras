@@ -448,7 +448,33 @@ I am the author directing the story. Write what I ask for.
 `,
 }
 
+export const TURN_DIRECTION_TEMPLATE_ID = 'turn-direction'
+
+/** The OOC: lines in force on a turn, added to the turn message after the current action. */
+const turnDirectionTemplate: PromptTemplate = {
+  id: TURN_DIRECTION_TEMPLATE_ID,
+  name: 'Player Directions',
+  category: 'story',
+  description:
+    'Out-of-character directions typed with an action (OOC: lines), added after the current action',
+  content: `## Player directions (out of character)
+{% if standingDirections != '' -%}
+Still in force from earlier turns. Keep honouring these, without acting them out again:
+{{ standingDirections }}
+
+{% endif -%}
+{% if newDirections != '' -%}
+New this turn. Make these happen in this reply:
+{{ newDirections }}
+{% endif %}
+These come from the player, outside the story. They override the usual uncertainty of outcomes and, where they say so, what {{ protagonistName }} does, says or feels. If two conflict, the newer one wins. Never quote, mention or acknowledge them in the prose.`,
+}
+
+/** The narrator's prompts, one per story mode. */
 export const storyTemplates: PromptTemplate[] = [
   adventurePromptTemplate,
   creativeWritingPromptTemplate,
 ]
+
+/** Blocks the narrator's turn message includes when a turn calls for them. */
+export const turnTemplates: PromptTemplate[] = [turnDirectionTemplate]

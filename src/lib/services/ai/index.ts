@@ -131,6 +131,7 @@ import { joinPromptBlocks } from '#lib/utils/promptBlocks.ts'
 import { activity } from '#lib/stores/activity.svelte.ts'
 import { saveLoreSession } from './lorebook'
 import { describeActivityError, failStep, isAbortError } from '#lib/services/activity/index.ts'
+import type { ActiveDirections } from '#lib/utils/turnDirections.ts'
 
 // Timeline Fill service settings (per design doc section 3.1.4: Static Retrieval)
 export interface TimelineFillSettings {
@@ -286,6 +287,7 @@ class AIService {
     timelineFillResult?: TimelineFillResult | null,
     worldStateBlock?: string | null,
     activityParentId?: string,
+    directions?: ActiveDirections,
   ): AsyncIterable<StreamChunk> {
     log('streamNarrative called', {
       entriesCount: entries.length,
@@ -323,6 +325,7 @@ class AIService {
       signal,
       timelineFillResult,
       activityParentId,
+      directions,
     })
   }
 
