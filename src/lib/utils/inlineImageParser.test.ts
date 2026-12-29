@@ -380,3 +380,20 @@ describe('PIC_TAG — malformed input', () => {
     expect(content.slice(tags[0].startIndex, tags[0].endIndex)).toBe(SELF_CLOSING)
   })
 })
+
+describe('tags behind a click', () => {
+  const closed = (options = {}) =>
+    renderSinglePicTag(PAIRED, new Map(), { display: 'on-click', ...options })
+
+  it('offers to recreate a lost picture, but not one past the limit', () => {
+    expect(closed()).toContain('data-action="create-missing"')
+    expect(closed({ overBudget: true })).not.toContain('<button')
+    expect(closed({ offerMissingRecovery: false })).not.toContain('<button')
+  })
+
+  it('shows no placeholder while the turn streams', () => {
+    const html = replacePicTagsWithPlaceholders(`Before. ${PAIRED}`, 'on-click')
+    expect(html).toContain('Generating picture')
+    expect(html).not.toContain('inline-image-placeholder')
+  })
+})

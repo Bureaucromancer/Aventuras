@@ -86,6 +86,20 @@ export function parseStoryMarkdown(text: string): string {
 }
 
 /**
+ * Where each top-level block of story prose ends, as offsets into `text`. `null` when the blocks
+ * don't add up to the text, so no offset can be trusted.
+ */
+export function storyBlockEnds(text: string): number[] | null {
+  const ends: number[] = []
+  let offset = 0
+  for (const token of storyMarked.lexer(text)) {
+    offset += token.raw.length
+    if (token.type !== 'space') ends.push(offset)
+  }
+  return offset === text.length ? ends : null
+}
+
+/**
  * Parse markdown string to HTML.
  * Safe for rendering in story content.
  */

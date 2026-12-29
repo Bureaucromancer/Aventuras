@@ -543,6 +543,9 @@
 
   // Derive orphaned images (agentic images whose sourceText is not found or placed in content)
   const orphanedImages = $derived.by(() => {
+    // In the text, a picture without a place already follows the turn.
+    if (settings.uiSettings.pictureDisplay === 'in-text') return []
+
     const content = entry.translatedContent ?? entry.content
     if (!content) return []
 
@@ -890,6 +893,8 @@
     // Check for embedded image link (analyzed/agent mode) - toggle inline expansion
     const imageLink = target.closest('.embedded-image-link') as HTMLElement | null
     if (imageLink) {
+      // A key press on the button form would otherwise arrive again as its click.
+      event.preventDefault()
       const imageId = imageLink.getAttribute('data-image-id')
       if (imageId) {
         // Toggle expanded view for all statuses
@@ -971,6 +976,13 @@
       regeneratingImageIds = newSet
     }
   }
+
+  // The opened picture belongs to markup the other display replaces.
+  $effect(() => {
+    void settings.uiSettings.pictureDisplay
+    expandedImageId = null
+    clickedElement = null
+  })
 
   // Manage inline image display
   $effect(() => {
@@ -1131,6 +1143,7 @@
   )
 
   const picOptions = $derived({
+    display: settings.uiSettings.pictureDisplay,
     stuckIds: stuckImageIds,
     offerMissingRecovery: now - entry.createdAt >= MISSING_RECORD_GRACE_MS,
     overBudget: overImageBudget,
@@ -2289,6 +2302,44 @@
   :global(.embedded-image-link:hover) {
     text-decoration-style: solid;
     filter: brightness(1.1);
+  }
+
+  :global(.picture-button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    text-decoration: none;
+  }
+
+  :global(.picture-button svg) {
+    width: 1rem;
+    height: 1rem;
+    color: inherit;
+  }
+
+  :global(.picture-note) {
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+  }
+
+  :global(.picture-failed) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0.75rem 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+    overflow-wrap: anywhere;
   }
 
   :global(.embedded-image-link.generating) {

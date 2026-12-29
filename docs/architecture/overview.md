@@ -856,6 +856,9 @@ Images are stored as base64 in SQLite. Export and import of a story with images 
 natively in Rust so the payloads never enter the WebView heap — see
 [persistence.md](persistence.md).
 
+Where a picture appears in the story is a separate setting:
+[picture-display-ignores-image-mode](../decisions/2026-12-29-picture-display-ignores-image-mode.md).
+
 ### Local image servers on iOS
 
 App Transport Security blocks the WebView's `fetch` to plaintext `http://` hosts outside the

@@ -13,12 +13,17 @@
  */
 
 import type { EmbeddedImage } from '#lib/types/index.ts'
-import { parseStoryMarkdown, parseStoryMarkdownInline } from '#lib/utils/markdown.ts'
+import {
+  parseStoryMarkdown,
+  parseStoryMarkdownInline,
+  storyBlockEnds,
+} from '#lib/utils/markdown.ts'
 import { dialogueSpans } from '#lib/utils/dialogue.ts'
 import { sanitizeVisualProse } from '#lib/utils/htmlSanitize.ts'
 import {
   picTagRegex,
   renderSinglePicTag,
+  renderStoryPicture,
   type ImageReplacementInfo,
   type PicTagRenderOptions,
 } from '#lib/utils/inlineImageParser.ts'
@@ -186,6 +191,51 @@ function snapMarkersToDialogue(content: string, markers: ImageMarker[]): ImageMa
   })
 }
 
+/**
+ * Agent pictures shown in the text, each after the block that holds its phrase. A picture whose
+ * phrase isn't found follows the whole turn.
+ */
+interface PlacedPictures {
+  /** The prose, with a placeholder paragraph where each picture goes. */
+  text: string
+  placeholders: Map<string, EmbeddedImage>
+  atEnd: EmbeddedImage[]
+}
+
+/**
+ * A picture stands on its own here instead of linking its phrase, so the limits that keep links
+ * apart don't apply: a short phrase counts, two pictures may share one, and only its first
+ * occurrence matters.
+ */
+function placePictures(content: string, images: EmbeddedImage[]): PlacedPictures {
+  const text = content.replace(/\r\n?/g, '\n')
+  const blockEnds = storyBlockEnds(text)
+  const placed: { at: number; phrase: number; image: EmbeddedImage }[] = []
+  const atEnd: EmbeddedImage[] = []
+
+  for (const image of images) {
+    const match = image.sourceText.trim() ? createFuzzyTextRegex(image.sourceText).exec(text) : null
+    const phraseEnd = match ? match.index + match[0].length : 0
+    const at = match ? blockEnds?.find((end) => end >= phraseEnd) : undefined
+    if (match && at !== undefined) placed.push({ at, phrase: match.index, image })
+    else atEnd.push(image)
+  }
+
+  placed.sort((a, b) => a.at - b.at || a.phrase - b.phrase)
+
+  const placeholders = new Map<string, EmbeddedImage>()
+  let result = ''
+  let from = 0
+  placed.forEach(({ at, image }, index) => {
+    const placeholder = `STORYPIC${index}STORYPIC`
+    placeholders.set(placeholder, image)
+    result += `${text.slice(from, at)}\n\n${placeholder}\n\n`
+    from = at
+  })
+
+  return { text: result + text.slice(from), placeholders, atEnd }
+}
+
 /** Build image map for inline <pic> tag replacement. */
 function buildInlineImageMap(images: EmbeddedImage[]): Map<string, ImageReplacementInfo> {
   const imageMap = new Map<string, ImageReplacementInfo>()
@@ -209,6 +259,9 @@ function buildInlineImageMap(images: EmbeddedImage[]): Map<string, ImageReplacem
  * 2. Replace agentic sourceText matches with safe placeholders (IMGPH_xxx)
  * 3. Run the renderer (markdown or visual prose) on clean text
  * 4. Swap all placeholders back with the final HTML
+ *
+ * ADR(picture-display-ignores-image-mode): the display setting decides where pictures go; the
+ * story's image mode is never read here.
  */
 function processUnified(
   content: string,
@@ -217,6 +270,7 @@ function processUnified(
   render: (text: string) => string,
   renderMarkerText: (text: string) => string,
   snapToDialogue: boolean,
+  placeInBlocks: boolean,
   picOptions: PicTagRenderOptions,
 ): string {
   if (images.length === 0 && !content.includes('<pic')) {
@@ -238,6 +292,25 @@ function processUnified(
       placeholderMap.set(placeholder, html)
       return placeholder
     })
+  }
+
+  if (picOptions.display === 'in-text') {
+    const pictures = images.filter((img) => img.generationMode !== 'inline')
+    // Visual Prose is the model's own HTML, with no paragraph a picture can safely follow.
+    const { atEnd, placeholders, ...placed } = placeInBlocks
+      ? placePictures(text, pictures)
+      : { text, atEnd: pictures, placeholders: new Map<string, EmbeddedImage>() }
+    const show = (image: EmbeddedImage) =>
+      renderStoryPicture(image, { ...picOptions, regeneratingIds })
+
+    let html = render(placed.text)
+    for (const [placeholder, image] of placeholders) {
+      html = html.replace(`<p>${placeholder}</p>`, () => show(image))
+    }
+    for (const [placeholder, replacement] of placeholderMap) {
+      html = html.replaceAll(placeholder, () => replacement)
+    }
+    return html + atEnd.map(show).join('')
   }
 
   // Step 2: Placeholder-ize agentic sourceText matches
@@ -271,7 +344,7 @@ function processUnified(
 
   // Step 4: Swap all placeholders back with the real HTML
   for (const [placeholder, replacement] of placeholderMap) {
-    html = html.replaceAll(placeholder, replacement)
+    html = html.replaceAll(placeholder, () => replacement)
   }
 
   return html
@@ -330,6 +403,7 @@ export function processStoryContent(
     parseStoryMarkdown,
     parseStoryMarkdownInline,
     true,
+    true,
     picOptions,
   )
 }
@@ -353,6 +427,7 @@ export function processVisualProseStoryContent(
     regeneratingIds,
     (t) => sanitizeVisualProse(t, entryId),
     (t) => t,
+    false,
     false,
     picOptions,
   )

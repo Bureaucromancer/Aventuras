@@ -1,3 +1,4 @@
+import type { EmbeddedImage, PictureDisplay } from '#lib/types/index.ts'
 import { normalizeImageDataUrl } from '#lib/utils/image.ts'
 
 /**
@@ -163,17 +164,25 @@ const retryButton = (imageId: string) =>
 
 // ─── Shared placeholder builder ───
 
+type PictureSize = Pick<EmbeddedImage, 'width' | 'height'>
+
 function buildPlaceholder(
   status: 'generating' | 'failed' | 'pending',
   imageId: string,
   prompt: string,
   innerContent: string,
+  size: PictureSize = {},
 ): string {
   const shimmer = status !== 'failed' ? '<div class="placeholder-shimmer"></div>' : ''
+  // The space the finished picture will take, so the text below it doesn't move.
+  const reserved =
+    size.width && size.height
+      ? ` style="aspect-ratio: ${size.width} / ${size.height}; max-height: 70vh"`
+      : ''
   // No id while streaming and none for a missing record: the attribute is a click target,
   // and an empty one resolves to no image at all.
   const idAttribute = imageId ? ` data-image-id="${imageId}"` : ''
-  return `<div class="inline-image-placeholder ${status}"${idAttribute} data-prompt="${escapeHtml(prompt)}">
+  return `<div class="inline-image-placeholder ${status}"${idAttribute} data-prompt="${escapeHtml(prompt)}"${reserved}>
     ${shimmer}
     <div class="placeholder-content">${innerContent}</div>
   </div>`
@@ -227,8 +236,14 @@ function missingRecordInfo(prompt: string, shortPrompt: string): string {
 
 // ─── Completed image renderers ───
 
-function renderCompleteImage(imageId: string, prompt: string, imageData: string): string {
-  return `<div class="inline-generated-image" data-image-id="${imageId}" data-prompt="${escapeHtml(prompt)}" data-action="view" role="button" tabindex="0"><img src="${normalizeImageDataUrl(imageData)}" alt="${escapeHtml(prompt)}" loading="lazy" /></div>`
+function renderCompleteImage(
+  imageId: string,
+  prompt: string,
+  imageData: string,
+  { width, height }: PictureSize = {},
+): string {
+  const size = width && height ? ` width="${width}" height="${height}" decoding="async"` : ''
+  return `<div class="inline-generated-image" data-image-id="${imageId}" data-prompt="${escapeHtml(prompt)}" data-action="view" role="button" tabindex="0"><img src="${normalizeImageDataUrl(imageData)}" alt="${escapeHtml(prompt)}" loading="lazy"${size} /></div>`
 }
 
 function renderRegeneratingImage(imageId: string, prompt: string, imageData: string): string {
@@ -244,6 +259,8 @@ function renderRegeneratingImage(imageId: string, prompt: string, imageData: str
 }
 
 export interface PicTagRenderOptions {
+  /** Only `on-click` changes how a tag renders; the other two leave its picture in the text. */
+  display?: PictureDisplay
   /** Image IDs currently being regenerated. */
   regeneratingIds?: Set<string>
   /** Image IDs waiting long enough to offer a retry. */
@@ -263,6 +280,66 @@ export interface PicTagRenderOptions {
   overBudget?: boolean
 }
 
+const pictureNote = (text: string) => `<span class="picture-note">${escapeHtml(text)}</span>`
+
+/** A tag as the button that opens its picture. The click target is the one a linked phrase uses. */
+function renderClosedPicTag(
+  imageInfo: ImageReplacementInfo | undefined,
+  prompt: string,
+  { regeneratingIds, offerMissingRecovery = true, overBudget = false }: PicTagRenderOptions,
+): string {
+  if (!imageInfo) {
+    if (overBudget) return pictureNote('Past the per-message image limit')
+    if (!offerMissingRecovery) return pictureNote('Picture queued')
+    return prompt
+      ? `<button type="button" class="inline-image-btn" data-action="create-missing" data-prompt="${escapeHtml(prompt)}">Generate missing picture</button>`
+      : pictureNote('Image record missing')
+  }
+
+  const status = regeneratingIds?.has(imageInfo.id) ? 'regenerating' : imageInfo.status
+  const label = {
+    complete: 'View picture',
+    regenerating: 'Regenerating picture',
+    generating: 'Generating picture',
+    pending: 'Picture queued',
+    failed: 'Picture failed',
+  }[status]
+  return `<button type="button" class="embedded-image-link picture-button ${status}" data-image-id="${imageInfo.id}" title="${escapeHtml(prompt)}">${imageIconSvg}${label}</button>`
+}
+
+/** An agent picture shown in the story rather than behind its phrase, as a block of its own. */
+export function renderStoryPicture(
+  image: EmbeddedImage,
+  { regeneratingIds, stuckIds }: PicTagRenderOptions = {},
+): string {
+  const { id, sourceText, status, width, height } = image
+  const regenerating = regeneratingIds?.has(id) ?? false
+
+  if (status === 'complete' && image.imageData) {
+    return regenerating
+      ? renderRegeneratingImage(id, sourceText, image.imageData)
+      : renderCompleteImage(id, sourceText, image.imageData, { width, height })
+  }
+
+  if (status === 'failed' && !regenerating) {
+    return `<div class="picture-failed"><span>${escapeHtml(image.errorMessage || 'Picture failed')}</span>${retryButton(id)}</div>`
+  }
+
+  const shortText = sourceText.length > 60 ? sourceText.slice(0, 60) + '...' : sourceText
+  const queued = status === 'pending' && !regenerating
+  return buildPlaceholder(
+    queued ? 'pending' : 'generating',
+    id,
+    sourceText,
+    loaderWithInfo(
+      queued ? 'In queue...' : 'Generating image...',
+      shortText,
+      queued ? 'pending' : '',
+    ) + (stuckIds?.has(id) ? retryButton(id) : ''),
+    { width, height },
+  )
+}
+
 /**
  * Render HTML for a single <pic> tag match.
  * Handles all image states: complete, regenerating, generating, failed, pending, unknown.
@@ -279,6 +356,8 @@ export function renderSinglePicTag(
   const shortPrompt = prompt.length > 60 ? prompt.slice(0, 60) + '...' : prompt
 
   const imageInfo = imageMap.get(match)
+  if (options.display === 'on-click') return renderClosedPicTag(imageInfo, prompt, options)
+
   if (!imageInfo) {
     if (overBudget) {
       return buildPlaceholder('failed', '', prompt, overBudgetInfo(shortPrompt))
@@ -337,7 +416,13 @@ export function renderSinglePicTag(
  * @param content - The content with <pic> tags
  * @returns Content with placeholders instead of <pic> tags
  */
-export function replacePicTagsWithPlaceholders(content: string): string {
+export function replacePicTagsWithPlaceholders(
+  content: string,
+  display: PictureDisplay = 'as-generated',
+): string {
+  if (display === 'on-click') {
+    return content.replace(picTagRegex(), () => pictureNote('Generating picture'))
+  }
   return content.replace(picTagRegex(), (_match, attrs: string) => {
     const prompt = readAttribute(attrs, 'prompt') || 'Image'
     const shortPrompt = prompt.length > 60 ? prompt.slice(0, 60) + '...' : prompt

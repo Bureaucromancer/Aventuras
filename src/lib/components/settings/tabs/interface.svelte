@@ -223,11 +223,20 @@
     { key: 'tree', label: 'Full timeline', hint: 'Open the whole turn timeline by default' },
   ] as const
 
-  const activitySegment =
+  const PICTURE_DISPLAY_OPTIONS = [
+    {
+      key: 'as-generated',
+      label: 'As generated',
+      hint: 'Agent pictures open from a linked phrase, Inline pictures sit in the text',
+    },
+    { key: 'in-text', label: 'In the text', hint: 'Show every picture in the story' },
+    { key: 'on-click', label: 'Click to open', hint: 'Keep every picture closed until clicked' },
+  ] as const
+
+  const segment =
     'flex flex-col items-center justify-center gap-1 rounded-md border px-1.5 py-2 transition-colors'
-  const activitySegmentOn = 'border-primary/60 bg-primary/10 text-foreground font-semibold'
-  const activitySegmentOff =
-    'border-border/40 bg-background/60 text-muted-foreground hover:bg-accent/40'
+  const segmentOn = 'border-primary/60 bg-primary/10 text-foreground font-semibold'
+  const segmentOff = 'border-border/40 bg-background/60 text-muted-foreground hover:bg-accent/40'
 </script>
 
 <div class="space-y-4">
@@ -359,6 +368,32 @@
       checked={settings.uiSettings.showChapterBanners}
       onCheckedChange={(v) => settings.setShowChapterBanners(v)}
     />
+  </div>
+
+  <!-- Story Pictures -->
+  <div class="space-y-2">
+    <div>
+      <Label>Story Pictures</Label>
+      <p class="text-muted-foreground text-xs">
+        How pictures appear in every story, whichever image mode made them
+      </p>
+    </div>
+    <div class="grid grid-cols-3 gap-1.5">
+      {#each PICTURE_DISPLAY_OPTIONS as option (option.key)}
+        <button
+          type="button"
+          class={cn(
+            segment,
+            settings.uiSettings.pictureDisplay === option.key ? segmentOn : segmentOff,
+          )}
+          aria-pressed={settings.uiSettings.pictureDisplay === option.key}
+          title={option.hint}
+          onclick={() => settings.setPictureDisplay(option.key)}
+        >
+          <span class="text-xs">{option.label}</span>
+        </button>
+      {/each}
+    </div>
   </div>
 
   <!-- Dialogue Highlighting -->
@@ -535,10 +570,8 @@
         <button
           type="button"
           class={cn(
-            activitySegment,
-            settings.uiSettings.activityReporting === option.key
-              ? activitySegmentOn
-              : activitySegmentOff,
+            segment,
+            settings.uiSettings.activityReporting === option.key ? segmentOn : segmentOff,
           )}
           aria-pressed={settings.uiSettings.activityReporting === option.key}
           title={option.hint}

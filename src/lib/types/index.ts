@@ -814,6 +814,9 @@ export type ThemeId = ThemeIdImport
 
 import type { ActivityReporting } from '#lib/services/activity/index.ts'
 
+/** How the story view shows its pictures: as their generation mode places them, all in the text, or all behind a click. */
+export type PictureDisplay = 'as-generated' | 'in-text' | 'on-click'
+
 export type FontSource = 'default' | 'system' | 'google'
 
 export type FontSizeOption = 'small' | 'medium' | 'large' | 'xlarge' | 'xxlarge'
@@ -842,6 +845,8 @@ export interface UISettings {
   showEntryNumberAndTime: boolean
   /** Mark where each chapter begins in the story view, with its title and summary. */
   showChapterBanners: boolean
+  /** Where story pictures appear, whichever image mode made them. */
+  pictureDisplay: PictureDisplay
   /** Colour quoted speech in story text. Has no effect on Visual Prose stories. */
   highlightDialogue: boolean
   /**

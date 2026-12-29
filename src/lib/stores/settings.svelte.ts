@@ -3,6 +3,7 @@ import type {
   APISettings,
   ExperimentalFeatures,
   FontSource,
+  PictureDisplay,
   FontSizeOption,
   GenerationPreset,
   ImageProviderConnection,
@@ -1195,6 +1196,7 @@ export function getDefaultUISettings(): UISettings {
     storyMaxWidth: '3xl',
     showEntryNumberAndTime: false,
     showChapterBanners: false,
+    pictureDisplay: 'as-generated',
     highlightDialogue: false,
     dialogueColor: '',
     incognitoKeyboard: false,
@@ -1580,6 +1582,14 @@ class SettingsStore {
       const showChapterBanners = await database.getSetting('show_chapter_banners')
       if (showChapterBanners !== null)
         this.uiSettings.showChapterBanners = showChapterBanners === 'true'
+      const pictureDisplay = await database.getSetting('picture_display')
+      if (
+        pictureDisplay === 'as-generated' ||
+        pictureDisplay === 'in-text' ||
+        pictureDisplay === 'on-click'
+      ) {
+        this.uiSettings.pictureDisplay = pictureDisplay
+      }
       const highlightDialogue = await database.getSetting('highlight_dialogue')
       if (highlightDialogue !== null)
         this.uiSettings.highlightDialogue = highlightDialogue === 'true'
@@ -2726,6 +2736,11 @@ class SettingsStore {
     await database.setSetting('show_chapter_banners', enabled.toString())
   }
 
+  async setPictureDisplay(display: PictureDisplay) {
+    this.uiSettings.pictureDisplay = display
+    await database.setSetting('picture_display', display)
+  }
+
   async setHighlightDialogue(enabled: boolean) {
     this.uiSettings.highlightDialogue = enabled
     await database.setSetting('highlight_dialogue', enabled.toString())
@@ -3225,6 +3240,7 @@ class SettingsStore {
       this.uiSettings.showEntryNumberAndTime.toString(),
     )
     await database.setSetting('show_chapter_banners', this.uiSettings.showChapterBanners.toString())
+    await database.setSetting('picture_display', this.uiSettings.pictureDisplay)
     await database.setSetting('highlight_dialogue', this.uiSettings.highlightDialogue.toString())
     await database.setSetting('dialogue_color', this.uiSettings.dialogueColor)
     this.applyDialogueHighlight()

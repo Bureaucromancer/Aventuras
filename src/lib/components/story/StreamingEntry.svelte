@@ -27,7 +27,7 @@
     let processed = isVisualProse ? content : parseStoryMarkdown(content)
     // Replace <pic> tags with generating placeholders during streaming
     if (inlineImageMode && content.includes('<pic')) {
-      processed = replacePicTagsWithPlaceholders(processed)
+      processed = replacePicTagsWithPlaceholders(processed, settings.uiSettings.pictureDisplay)
     }
     return processed
   })
