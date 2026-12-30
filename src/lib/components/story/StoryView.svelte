@@ -401,8 +401,11 @@
    * Call before pictures change, and the returned function after: the text being read stays where
    * it is, and the pictures' height does not count as growth to follow.
    * ADR(pictures-never-scroll-the-story): auto-scroll has no say in this.
+   *
+   * `opening` is an entry's stored pictures arriving just after it was drawn: a reader who landed
+   * at the end stays at the end.
    */
-  function holdForPictures(): () => void {
+  function holdForPictures(opening: boolean): () => void {
     if (!storyContainer) return () => {}
     const restore = markReadingPosition(storyContainer)
     const heightBefore = storyColumn.clientHeight
@@ -410,7 +413,8 @@
 
     return () => {
       if (!storyContainer) return
-      restore()
+      if (opening && wasAtBottom) storyContainer.scrollTop = storyContainer.scrollHeight
+      else restore()
       const growth = storyColumn.clientHeight - heightBefore
       if (growth === 0) return
       if (pinSnapshot) pinSnapshot = { ...pinSnapshot, height: pinSnapshot.height + growth }

@@ -26,6 +26,7 @@ is about following the narration, and a picture is not narration.
 ### Consequences
 
 - Good, because it does not depend on scroll anchoring, which not every WebView has.
+- Good, because opening a story still lands at its end once its stored pictures have loaded.
 - Bad, because a reader at the end of the story is no longer at the end once a picture grows below
   their text. Auto-scroll then waits until they send a message or scroll down.
 - Bad, because a picture that comes back shorter than the space kept for it, with the end of the

@@ -103,7 +103,7 @@
   }: {
     entry: StoryEntry
     /** Marks the reading position before pictures change; the returned function restores it. */
-    holdForPictures: () => () => void
+    holdForPictures: (opening: boolean) => () => void
   } = $props()
 
   // Separate token counts for content and reasoning
@@ -458,6 +458,7 @@
   let readTicket = 0
   let loadTicket = 0
   let loadsInFlight = 0
+  let firstLoadDone = false
   const refreshedRows = new SvelteMap<string, { ticket: number; image: EmbeddedImage }>()
 
   async function loadEmbeddedImages() {
@@ -480,6 +481,7 @@
         if (!loadedIds.has(id)) merged.push(row.image)
       }
       embeddedImages = merged
+      firstLoadDone = true
     } catch (err) {
       console.error('[StoryEntry] Failed to load embedded images:', err)
     } finally {
@@ -1174,6 +1176,7 @@
   // Pictures change under the reader at any time, so the text being read is held in place across
   // the update. The second effect must stay below the one that draws the open picture.
   let releasePictureHold: (() => void) | null = null
+  let storedPicturesShown = false
 
   function trackPictures() {
     void [embeddedImages, regeneratingImageIds, picOptions]
@@ -1183,7 +1186,7 @@
     trackPictures()
     if (!storyTextContainer) return
     if (embeddedImages.length === 0 && !entry.content.includes('<pic')) return
-    releasePictureHold = untrack(holdForPictures)
+    releasePictureHold = untrack(() => holdForPictures(!storedPicturesShown))
   })
 
   $effect(() => {
@@ -1192,6 +1195,7 @@
       reservePictureSpace()
       releasePictureHold?.()
       releasePictureHold = null
+      if (firstLoadDone) storedPicturesShown = true
     })
   })
 
