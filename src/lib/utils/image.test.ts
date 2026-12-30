@@ -14,6 +14,7 @@ import {
   expectedPixels,
   normalizeImageDataUrl,
   sniffImageMime,
+  readImageSize,
   bytesToBase64,
   base64ToBytes,
   storyImageMode,
@@ -429,6 +430,67 @@ describe('sniffImageMime', () => {
     ['an ISO-BMFF file of an unknown brand', b64(ftyp('mp42', 'isom'))],
   ])('returns null for %s', (_, data) => {
     expect(sniffImageMime(data)).toBeNull()
+  })
+})
+
+describe('readImageSize', () => {
+  const text = (s: string) => Array.from(s, (c) => c.charCodeAt(0))
+  const be16 = (n: number) => [n >> 8, n & 0xff]
+  const be32 = (n: number) => [0, 0, ...be16(n)]
+  const le16 = (n: number) => [n & 0xff, n >> 8]
+  const pad = (n: number) => new Array<number>(n).fill(0)
+  const b64 = (...parts: number[][]) => bytesToBase64(Uint8Array.from(parts.flat()))
+  const webp = (chunk: string, ...rest: number[][]) =>
+    b64(text('RIFF'), pad(4), text('WEBP'), text(chunk), pad(4), ...rest)
+
+  const PNG = b64(
+    [0x89, ...text('PNG'), 0x0d, 0x0a, 0x1a, 0x0a],
+    be32(13),
+    text('IHDR'),
+    be32(1536),
+    be32(640),
+  )
+  const sof = [0xff, 0xc2, ...be16(17), 8, ...be16(640), ...be16(1536), ...pad(10)]
+  const segment = (marker: number, length: number) => [
+    0xff,
+    marker,
+    ...be16(length + 2),
+    ...pad(length),
+  ]
+
+  it.each([
+    ['PNG', PNG],
+    ['a data URL', `data:image/png;base64,${PNG}`],
+    ['GIF', b64(text('GIF89a'), le16(1536), le16(640), pad(4))],
+    ['JPEG', b64([0xff, 0xd8], segment(0xe0, 14), segment(0xc4, 20), sof)],
+    ['lossy WebP', webp('VP8 ', pad(6), le16(1536), le16(640))],
+    ['lossless WebP', webp('VP8L', [0x2f], [0xff, 0xc5, 0x9f, 0x00])],
+    ['extended WebP', webp('VP8X', pad(4), [0xff, 0x05, 0], [0x7f, 0x02, 0])],
+    [
+      'AVIF',
+      b64(
+        be32(16),
+        text('ftypavif'),
+        pad(4),
+        be32(20),
+        text('ispe'),
+        pad(4),
+        be32(1536),
+        be32(640),
+      ),
+    ],
+  ])('reads %s', (_, data) => {
+    expect(readImageSize(data)).toEqual({ width: 1536, height: 640 })
+  })
+
+  it.each([
+    ['nothing', ''],
+    ['a remote image', 'https://example.com/a.png'],
+    ['an unknown format', b64(text('<html><body></body></html>'))],
+    ['a truncated PNG', b64([0x89, ...text('PNG'), 0x0d, 0x0a, 0x1a, 0x0a])],
+    ['a JPEG whose frame is out of reach', b64([0xff, 0xd8], segment(0xe1, 40))],
+  ])('has no answer for %s', (_, data) => {
+    expect(readImageSize(data)).toBeNull()
   })
 })
 

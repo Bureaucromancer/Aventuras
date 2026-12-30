@@ -21,6 +21,7 @@
   import { eventBus, type BranchSwitchedEvent } from '#lib/services/events.ts'
   import { repinDecision, type PinSnapshot } from '#lib/utils/storyPin.ts'
   import { contextLift } from '#lib/utils/storyNavigation.ts'
+  import { markReadingPosition } from '#lib/utils/readingPosition.ts'
   import { normalizeImageDataUrl } from '#lib/utils/image.ts'
   import DeleteEntryModal from './DeleteEntryModal.svelte'
   import RegenerateEntryModal from './RegenerateEntryModal.svelte'
@@ -35,6 +36,7 @@
   })
 
   let storyContainer: HTMLDivElement
+  let storyColumn: HTMLDivElement
   let containerHeight = $state(0)
   let innerHeight = $state(0)
 
@@ -395,6 +397,29 @@
     isAtPhysicalBottom = nearBottom
   }
 
+  /**
+   * Call before pictures change, and the returned function after: the text being read stays where
+   * it is, and the pictures' height does not count as growth to follow.
+   * ADR(pictures-never-scroll-the-story): auto-scroll has no say in this.
+   */
+  function holdForPictures(): () => void {
+    if (!storyContainer) return () => {}
+    const restore = markReadingPosition(storyContainer)
+    const heightBefore = storyColumn.clientHeight
+    const wasAtBottom = isNearEdge('bottom')
+
+    return () => {
+      if (!storyContainer) return
+      restore()
+      const growth = storyColumn.clientHeight - heightBefore
+      if (growth === 0) return
+      if (pinSnapshot) pinSnapshot = { ...pinSnapshot, height: pinSnapshot.height + growth }
+      // The end moved away from the reader, so the next resize must not pull them down to it.
+      // Streaming keeps following its own text.
+      if (wasAtBottom && !ui.isStreaming && !isNearEdge('bottom')) ui.setScrollBreak(true)
+    }
+  }
+
   // Hidden once its entry exists, so scroll anchoring can't strand the view below it.
   const showStreamingEntry = $derived.by(() => {
     if (!ui.isStreaming) return false
@@ -591,6 +616,7 @@
     <div
       class="mx-auto space-y-2.5 sm:space-y-3"
       style={storyMaxWidthStyle}
+      bind:this={storyColumn}
       bind:clientHeight={innerHeight}
     >
       {#if story.entries.length === 0 && !ui.isStreaming}
@@ -630,7 +656,7 @@
                 <ChapterBanner {banner} onNavigate={(id) => void landOnEntry(id)} />
               </div>
             {/if}
-            <StoryEntry {entry} />
+            <StoryEntry {entry} {holdForPictures} />
           </div>
           {#each placedCards.byAnchor[entry.id] ?? [] as card (card.id)}
             <ChapterCreationCard {card} onNavigate={(id) => void landOnEntry(id)} />

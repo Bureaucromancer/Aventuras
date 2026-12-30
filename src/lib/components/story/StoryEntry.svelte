@@ -17,7 +17,7 @@
   import { ui } from '#lib/stores/ui.svelte.ts'
   import { cn } from '#lib/utils/cn.ts'
   import { FEATURE_COLORS } from '#lib/components/shared/featureColors.ts'
-  import { normalizeImageDataUrl } from '#lib/utils/image.ts'
+  import { normalizeImageDataUrl, readImageSize } from '#lib/utils/image.ts'
   import { settings } from '#lib/stores/settings.svelte.ts'
   import {
     User,
@@ -77,7 +77,7 @@
     retryImageGeneration,
   } from '#lib/services/ai/image/index.ts'
   import { database } from '#lib/services/database.ts'
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import ReasoningBlock from './ReasoningBlock.svelte'
   import ActivitySummary from './ActivitySummary.svelte'
   import ActivityTimeline from './ActivityTimeline.svelte'
@@ -97,7 +97,14 @@
   import { extractSentenceAt, expandRangeBidirectional } from '#lib/utils/text.ts'
   import { storyImageMode } from '#lib/utils/image.ts'
 
-  let { entry }: { entry: StoryEntry } = $props()
+  let {
+    entry,
+    holdForPictures,
+  }: {
+    entry: StoryEntry
+    /** Marks the reading position before pictures change; the returned function restores it. */
+    holdForPictures: () => () => void
+  } = $props()
 
   // Separate token counts for content and reasoning
   const contentTokens = $derived(entry.metadata?.tokenCount ?? 0)
@@ -343,6 +350,8 @@
   let embeddedImages = $state<EmbeddedImage[]>([])
   let expandedImageId = $state<string | null>(null)
   let clickedElement = $state<HTMLElement | null>(null)
+  /** Which of the picture's links was clicked, to find it again once the narration is re-rendered. */
+  let clickedLinkIndex = 0
 
   const hasEmbeddedImages = $derived(embeddedImages.length > 0)
   const canGenerateStoryImages = $derived(
@@ -837,6 +846,11 @@
     }
   }
 
+  function pictureLinks(imageId: string): HTMLElement[] {
+    const links = storyTextContainer?.querySelectorAll<HTMLElement>('.embedded-image-link') ?? []
+    return [...links].filter((link) => link.dataset.imageId === imageId)
+  }
+
   // Handle click on embedded image link
   function handleContentClick(event: MouseEvent | KeyboardEvent) {
     const target = event.target as HTMLElement
@@ -899,6 +913,7 @@
         } else {
           expandedImageId = imageId
           clickedElement = imageLink
+          clickedLinkIndex = pictureLinks(imageId).indexOf(imageLink)
         }
       }
     }
@@ -974,11 +989,17 @@
 
   // Manage inline image display
   $effect(() => {
+    // Re-rendering the narration drops the open picture and the link it hangs from.
+    void narrationHtml
     // Scoped to this entry: a document-wide query would tear the open display out of
     // every other entry while leaving their expandedImageId set.
     storyTextContainer?.querySelectorAll('.inline-image-display').forEach((el) => el.remove())
 
     if (!expandedImageId || !clickedElement || !expandedImage) return
+    const link = clickedElement.isConnected
+      ? clickedElement
+      : pictureLinks(expandedImageId)[clickedLinkIndex]
+    if (!link) return
 
     // Create the inline image container
     const container = document.createElement('div')
@@ -1063,11 +1084,11 @@
     }
 
     // Insert after the clicked element's parent paragraph or directly after
-    const paragraph = clickedElement.closest('p')
+    const paragraph = link.closest('p')
     if (paragraph) {
       paragraph.insertAdjacentElement('afterend', container)
     } else {
-      clickedElement.insertAdjacentElement('afterend', container)
+      link.insertAdjacentElement('afterend', container)
     }
 
     // Cleanup function
@@ -1135,6 +1156,67 @@
     offerMissingRecovery: now - entry.createdAt >= MISSING_RECORD_GRACE_MS,
     overBudget: overImageBudget,
   })
+
+  const narrationHtml = $derived.by(() => {
+    if (entry.type !== 'narration') return ''
+    const content = entry.translatedContent ?? entry.content
+    return visualProseMode
+      ? processVisualProseStoryContent(
+          content,
+          embeddedImages,
+          entry.id,
+          regeneratingImageIds,
+          picOptions,
+        )
+      : processStoryContent(content, embeddedImages, regeneratingImageIds, picOptions)
+  })
+
+  // Pictures change under the reader at any time, so the text being read is held in place across
+  // the update. The second effect must stay below the one that draws the open picture.
+  let releasePictureHold: (() => void) | null = null
+
+  function trackPictures() {
+    void [embeddedImages, regeneratingImageIds, picOptions]
+  }
+
+  $effect.pre(() => {
+    trackPictures()
+    if (!storyTextContainer) return
+    if (embeddedImages.length === 0 && !entry.content.includes('<pic')) return
+    releasePictureHold = untrack(holdForPictures)
+  })
+
+  $effect(() => {
+    trackPictures()
+    untrack(() => {
+      reservePictureSpace()
+      releasePictureHold?.()
+      releasePictureHold = null
+    })
+  })
+
+  /** Give pictures their shape before they decode, and waiting ones the shape they asked for. */
+  function reservePictureSpace() {
+    const recordOf = (element: Element) => {
+      const imageId = element.closest<HTMLElement>('[data-image-id]')?.dataset.imageId
+      return embeddedImages.find((image) => image.id === imageId)
+    }
+    for (const img of storyTextContainer?.querySelectorAll('img') ?? []) {
+      const size = readImageSize(recordOf(img)?.imageData ?? '')
+      if (!size) continue
+      img.width = size.width
+      img.height = size.height
+    }
+    const waiting = storyTextContainer?.querySelectorAll<HTMLElement>(
+      '.inline-image-placeholder:not(.failed)',
+    )
+    for (const placeholder of waiting ?? []) {
+      const record = recordOf(placeholder)
+      if (!record?.width || !record.height) continue
+      placeholder.style.aspectRatio = `${record.width} / ${record.height}`
+      placeholder.style.maxHeight = '70vh'
+    }
+  }
 
   // `now` decides two things — which unfinished images are old enough to offer a retry,
   // and whether a tag without a record counts as lost — and each crosses its line once.
@@ -2011,25 +2093,8 @@
         {/if}
 
         {#if entry.type === 'narration'}
-          {@const displayContent = entry.translatedContent ?? entry.content}
-          {#if visualProseMode}
-            <!-- Visual Prose mode (handles both agentic and inline images) -->
-            {@html processVisualProseStoryContent(
-              displayContent,
-              embeddedImages,
-              entry.id,
-              regeneratingImageIds,
-              picOptions,
-            )}
-          {:else}
-            <!-- Standard mode (handles both agentic and inline images) -->
-            {@html processStoryContent(
-              displayContent,
-              embeddedImages,
-              regeneratingImageIds,
-              picOptions,
-            )}
-          {/if}
+          <!-- Handles both agentic and inline images -->
+          {@html narrationHtml}
         {:else if entry.type === 'user_action'}
           <!-- User action: show original input (before translation).
                Rendered with the story renderer so the player's own dialogue is

@@ -203,6 +203,73 @@ function isobmffMime(bytes: Uint8Array): SniffedImageMime | null {
   return ISOBMFF_BRANDS.find(([brand]) => brands.has(brand))?.[1] ?? null
 }
 
+/**
+ * Pixel dimensions of stored image data, read from its header, or `null` when the format is not
+ * one of those below or the header is out of reach.
+ */
+export function readImageSize(imageData: string): ImageResolution | null {
+  if (/^https?:/.test(imageData)) return null
+  const marker = imageData.indexOf(BASE64_MARKER)
+  const start = marker === -1 ? 0 : marker + BASE64_MARKER.length
+  let bytes: Uint8Array
+  try {
+    bytes = base64ToBytes(imageData.slice(start, start + SNIFF_PREFIX_CHARS))
+  } catch {
+    return null
+  }
+
+  const view = new DataView(bytes.buffer)
+  const head = ascii(bytes, 0, 16)
+  try {
+    if (head.startsWith('\x89PNG')) return sized(view.getUint32(16), view.getUint32(20))
+    if (head.startsWith('GIF8')) return sized(view.getUint16(6, true), view.getUint16(8, true))
+    if (head.startsWith('\xff\xd8')) return jpegSize(view)
+    if (head.startsWith('RIFF')) return webpSize(view, head.slice(12))
+    if (head.slice(4, 8) === 'ftyp') {
+      // `ispe`, the item's extents: version and flags, then width and height.
+      const box = ascii(bytes, 0, ISPE_SEARCH_BYTES).indexOf('ispe')
+      return box === -1 ? null : sized(view.getUint32(box + 8), view.getUint32(box + 12))
+    }
+  } catch (error) {
+    // A read past the end: the header is truncated.
+    if (!(error instanceof RangeError)) throw error
+  }
+  return null
+}
+
+const ISPE_SEARCH_BYTES = 4096
+
+const sized = (width: number, height: number): ImageResolution | null =>
+  isDimension(width) && isDimension(height) ? { width, height } : null
+
+function jpegSize(view: DataView): ImageResolution | null {
+  let pos = 2
+  while (view.getUint8(pos) === 0xff) {
+    const marker = view.getUint8(pos + 1)
+    // SOF0 to SOF15 carry the frame size; C4, C8 and CC in that range are other segments.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return sized(view.getUint16(pos + 7), view.getUint16(pos + 5))
+    }
+    pos += 2 + view.getUint16(pos + 2)
+  }
+  return null
+}
+
+function webpSize(view: DataView, chunk: string): ImageResolution | null {
+  if (chunk === 'VP8 ') {
+    return sized(view.getUint16(26, true) & 0x3fff, view.getUint16(28, true) & 0x3fff)
+  }
+  if (chunk === 'VP8L') {
+    const bits = view.getUint32(21, true)
+    return sized((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1)
+  }
+  if (chunk === 'VP8X') {
+    const u24 = (pos: number) => view.getUint16(pos, true) | (view.getUint8(pos + 2) << 16)
+    return sized(u24(24) + 1, u24(27) + 1)
+  }
+  return null
+}
+
 const BASE64_CHUNK = 0x8000
 
 export function bytesToBase64(bytes: Uint8Array): string {
